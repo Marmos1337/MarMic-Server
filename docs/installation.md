@@ -1,161 +1,56 @@
-# Установка MarMic Server
+# Установка
 
-> Текущий стабильный Server release: `v0.16.18`.
-
-## 1. Требования
-
-Поддерживается Debian 12 и Ubuntu 24.04 на Linux `x86_64/amd64`.
-
-Нужно:
-- root или `sudo`;
-- Docker Engine;
-- Docker Compose plugin;
-- публичный IPv4;
-- доступ к GitHub Releases, `hub.mic.marhub.ru` и DNS/ACME endpoints;
-- Docker host ports `80/443` свободны **или** настроен внешний reverse proxy;
-- TCP `7881` и UDP `50000-50100` доступны для media.
-
-Проверка:
+## 1. Проверьте машину
 
 ```bash
-uname -m
+uname -m                 # нужно x86_64
 docker version
 docker compose version
 ```
 
-Для `uname -m` ожидается `x86_64`.
+Нужны Debian 12 или Ubuntu 24.04 (на другой Debian или Ubuntu установка предупредит и продолжит), права root (sudo), память от 2 ГБ, 6 ГБ свободного места, публичный IPv4 и доступ в интернет к GitHub и `hub.mic.marhub.ru`.
 
-## 2. Сетевые порты
-
-Разрешите в firewall:
-- TCP `80`;
-- TCP `443`;
-- TCP `7881`;
-- UDP `50000-50100`.
-
-Если VPS-провайдер использует отдельный cloud firewall/security group, откройте эти порты и там. Внутренние Docker ports `4000/tcp` и `7880/tcp` наружу публиковать не нужно.
-
-Для домашнего сервера дополнительно нужен port forwarding. См. [home-server.md](home-server.md).
-
-## 3. Установка
+## 2. Откройте порты
 
 ```bash
-sh -c 'set -eu; tmp="$(mktemp "${TMPDIR:-/tmp}/marmic-install.XXXXXX")"; trap "status=\$?; trap - EXIT HUP INT TERM; rm -f \"\$tmp\"; exit \$status" EXIT; trap "exit 129" HUP; trap "exit 130" INT; trap "exit 143" TERM; if ! curl --fail --show-error --location --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 120 --connect-timeout 15 --max-time 1200 https://mic.marhub.ru/install.sh --output "$tmp"; then echo "Не удалось полностью скачать MarMic Server installer." >&2; exit 1; fi; if [ ! -s "$tmp" ]; then echo "Загружен пустой MarMic Server installer." >&2; exit 1; fi; sudo sh "$tmp"'
+sudo ufw allow 80,443,7881/tcp
+sudo ufw allow 3478,50000:50200/udp
 ```
 
-Это одна команда, но она не исполняет поток `curl` напрямую: bootstrap должен
-полностью и успешно сохраниться во временный файл. Exit code installer
-сохраняется, а файл удаляется при любом завершении.
+Если у хостинга свой сетевой экран, откройте их и там. Дома настройте проброс на роутере: [дома](home-server.md).
 
-## 4. Что делает installer
-
-Installer:
-1. проверяет Linux и `amd64`;
-2. проверяет Docker Engine и Compose;
-3. скачивает официальный artifact;
-4. сверяет SHA-256;
-5. создаёт локальную Ed25519 server identity;
-6. сохраняет private key только на сервере;
-7. регистрирует сервер в MarMic Registry;
-8. получает `server_id`;
-9. регистрирует public IP;
-10. получает hostname `xxxxxxxxxxxxxxxxxxxx.srv.mic.marhub.ru`;
-11. ждёт DNS active;
-12. создаёт persistent layout;
-13. загружает bundled OCI images;
-14. запускает MarMic Server, LiveKit и Caddy;
-15. запускает HTTPS/ACME flow;
-16. после успешной health-проверки устанавливает и включает
-    `marmic-update.timer`;
-17. выводит Owner Token.
-
-## 5. DNS и HTTPS
-
-После создания DNS записи распространение может занимать **до 10 минут. Это нормально**.
-
-Installer не должен уничтожать регистрацию при timeout ожидания. Server identity и Registry state сохраняются в `/var/lib/marmic/registry`.
-
-Если DNS ещё не готов:
+## 3. Запустите установку
 
 ```bash
-sudo marmic doctor
+curl -fL https://mic.marhub.ru/install.sh -o marmic-install.sh && sudo sh marmic-install.sh
 ```
 
-Caddy автоматически получает HTTPS certificate через ACME после того, как hostname указывает на сервер и TCP `80/443` доступны извне.
+Установка проверит машину, скачает архив и сверит его SHA-256, получит адрес и сертификат, запустит сервер, базу PostgreSQL, службу звонков и веб-сервер, включит проверку обновлений и покажет код владельца.
 
-## 6. Owner Token и claim
+Параметры:
 
-После первой установки в консоли появляется одноразовый Owner Token. Не публикуйте его.
+| Параметр | Что делает |
+| --- | --- |
+| `--yes` | не спрашивать, сразу ставить обновление |
+| `--verbose` | подробный вывод |
+| `--version` | показать номер версии и выйти |
+| `--database-mode` | только для новой установки |
 
-Чтобы стать владельцем:
-1. войдите в MarMic Desktop или Web;
-2. добавьте/откройте сервер по выданному hostname;
-3. введите Owner Token в запросе activation/claim;
-4. после успешного claim текущий пользователь получает owner role и permissions.
+Значения `--database-mode`: `bundled_postgres` (своя база, обычный вариант), `external_postgres` (ваша пустая база PostgreSQL 17; адреса передаются в переменных `MARMIC_DATABASE_URL` и `MARMIC_POSTGRES_ADMIN_URL`), `sqlite_legacy` (только для совместимости).
 
-Token действует 24 часа, одноразовый, Hub хранит только hash.
+Запускать повторно безопасно: данные не трогаются, чинится управляющая часть и предлагается обновление, если оно есть. Если первая установка оборвалась, повторный запуск её доделает.
 
-До claim можно выпустить новый:
+## 4. Войдите
 
-```bash
-sudo marmic owner-token regenerate
-```
+В конце будут адрес и код владельца. В MarMic нажмите «Добавить сервер», введите адрес, затем код. Код действует 24 часа и срабатывает один раз; новый: `sudo marmic owner-token regenerate`. Потом пригласите людей: настройки сервера, раздел «Приглашения».
 
-Старый token сразу инвалидируется.
+Если HTTPS не отвечает сразу, сертификат ещё выпускается. Обычно это несколько минут. Проверка: `sudo marmic doctor`.
 
-## 7. Проверка после установки
+## Где что лежит
 
-```bash
-sudo marmic status
-sudo marmic doctor
-sudo marmic version
-sudo marmic update check
-sudo marmic update status
-```
-
-Затем проверьте HTTPS, подключение из MarMic, Owner claim, text chat и voice. Для voice лучше использовать два разных клиента/устройства.
-
-## 8. Перезапуск
-
-```bash
-sudo marmic restart
-sudo marmic status
-sudo marmic doctor
-```
-
-## 9. Повторный запуск installer
-
-Повторный запуск bootstrap допустим. Он не должен создавать новый `server_id`, заменять private key, удалять DB/uploads или очищать `/var/lib/marmic`.
-
-Если flow был прерван на DNS/HTTPS шаге, повторный запуск должен продолжить существующее состояние.
-
-## 10. Где лежат данные
-
-- `/opt/marmic` — заменяемый runtime;
-- `/etc/marmic` — конфигурация и service secrets;
-- `/var/lib/marmic` — SQLite DB, uploads, Registry identity и persistent state;
-- `/var/backups/marmic` — каталог резервных копий.
-
-Private Ed25519 key никогда не отправляется Hub.
-
-## 11. Команды
-
-```bash
-sudo marmic status
-sudo marmic doctor
-sudo marmic logs
-sudo marmic restart
-sudo marmic version
-sudo marmic owner-token regenerate
-sudo marmic update check
-sudo marmic update status
-sudo marmic update
-```
-
-## 12. Что пока не входит в текущий release
-
-- официальный `marmic backup` / `marmic restore`;
-- arm64;
-- TURN не входит в опубликованный `v0.16.18` runtime (отдельная схема описана в
-  [turn.md](turn.md));
-- полностью автоматический сценарий для CGNAT.
+| Путь | Что там |
+| --- | --- |
+| `/opt/marmic` | программа, заменяется при обновлении |
+| `/etc/marmic` | настройки и пароли |
+| `/var/lib/marmic` | база, файлы, ключ сервера |
+| `/var/backups/marmic` | копии |

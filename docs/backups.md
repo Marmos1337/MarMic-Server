@@ -1,17 +1,34 @@
-# Резервное копирование
+# Копии и восстановление
 
-> Статус: официальный `marmic backup` / `marmic restore` ещё не опубликован.
+В копии: база, загруженные файлы, настройки из `/etc/marmic` и регистрация сервера с ключом. Поэтому копию нужно защищать паролем.
 
-Persistent данные находятся в:
-- `/var/lib/marmic` — DB, uploads, Registry identity и state;
-- `/etc/marmic` — конфигурация и service secrets.
+## Пароль для копий
 
-`/opt/marmic` — заменяемый runtime.
+Один раз:
 
-До появления официального backup CLI рекомендуется делать инфраструктурный snapshot/backup persistent каталогов и хранить его в защищённом месте.
+```bash
+sudo sh -c 'umask 077; head -c 32 /dev/urandom | base64 > /root/marmic-backup.key'
+```
 
-Особенно важно сохранять Registry identity: потеря private server identity может привести к невозможности продолжить работу с тем же `server_id`.
+Можно записать свой пароль не короче 16 знаков. Файл должен быть доступен только root (права 0600) и лежать вне папок MarMic. Сохраните копию пароля вне сервера: без него копии не открыть.
 
-Не публикуйте и не помещайте в Git private server keys, service secrets, `.env`, Owner Token или пользовательскую DB/uploads.
+## Сделать копию
 
-Официальный backup/restore flow позже добавит integrity checks, retention и restore validation.
+```bash
+sudo marmic backup --key-file /root/marmic-backup.key
+sudo marmic backup list
+```
+
+Копии лежат в `/var/backups/marmic`. Переносите их на другой диск: если пропадёт сервер, пропадут и они.
+
+Без шифрования: `sudo marmic backup --acknowledge-plaintext-risk`. В такой копии пароли и ключ сервера лежат открыто.
+
+## Вернуть копию
+
+```bash
+sudo marmic restore <имя копии> --yes --key-file /root/marmic-backup.key
+```
+
+Сервер на это время останавливается. Перед восстановлением делается страховочная копия. Копия возвращается только на ту же версию сервера и тот же тип базы. Файлы, загруженные после копии, не сохраняются.
+
+Перенос на другую машину через копию не проверялся.

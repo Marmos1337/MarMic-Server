@@ -1,93 +1,50 @@
-# Устранение неполадок
+# Если что-то не работает
 
-Начните с:
-
-```bash
-sudo marmic status
-sudo marmic doctor
-sudo marmic logs
-```
-
-Диагностика скрывает известные secrets, но перед публикацией вывода всё равно проверьте его вручную.
-
-## DNS ещё не готов
-
-DNS propagation после регистрации может занимать **до 10 минут. Это нормально**. Не удаляйте `/var/lib/marmic` и не регистрируйте новый сервер только из-за ожидания DNS.
-
-```bash
-sudo marmic doctor
-```
-
-Повторный installer должен продолжить существующую server identity.
-
-Новый FQDN всегда имеет вид `<slug>.srv.mic.marhub.ru`. Если новый запуск
-получил `srv.marmic.udav.team`, остановите его: это несовместимый старый
-Registry endpoint. Installer удаляет такой orphan record best-effort и безопасно
-показывает ошибку для повторного запуска.
-
-## HTTPS не готов
-
-Проверьте, что hostname резолвится в ваш public IP, TCP `80/443` доступны извне и Caddy запущен. DNS active и HTTPS ready — разные этапы.
-
-## Text работает, voice нет
-
-Для `v0.16.18` проверьте UDP `50000-50100`, TCP `7881`, cloud firewall,
-host firewall и port forwarding. TCP `4000/7880` наружу открывать не нужно.
-
-## Owner Token не принимается
-
-Token действует 24 часа и одноразовый. До claim выпустите новый:
-
-```bash
-sudo marmic owner-token regenerate
-```
-
-После regeneration предыдущий token недействителен. После claim regeneration запрещён.
-
-## Docker container unhealthy
-
-```bash
-sudo marmic status
-sudo marmic logs
-sudo marmic doctor
-```
-
-Не используйте `docker system prune` как способ ремонта: он может затронуть другие Docker-проекты на том же хосте.
-
-## Порт 443 уже занят
-
-Это штатный сценарий. Не останавливайте nginx/Caddy/Traefik/Apache. Проверьте
-`/etc/marmic/runtime.env` и подключите соответствующий snippet из
-`/etc/marmic/proxy/`, затем выполните `sudo marmic doctor`. MarMic использует
-loopback high port и не пытается забрать host 443.
-
-## Artifact не устанавливается
-
-Используйте только официальный `install.sh`. Bootstrap проверяет release artifact, SHA-256, безопасные пути tar, Linux, `x86_64/amd64` и Docker Compose.
-
-Canonical one-command installer сначала полностью скачивает `install.sh` во
-временный файл. Если download оборвался, команда завершится с ошибкой и runtime
-не будет активирован. Повторите ту же официальную команду: незавершённый
-временный файл не переиспользуется, а persistent `/var/lib/marmic` сохраняется.
-
-## Обновление не завершилось
-
-Проверьте `sudo marmic update status`, `systemctl status marmic-update.timer`, `sudo marmic doctor` и `sudo marmic logs`. Update agent сохраняет предыдущий known-good runtime и автоматически выполняет rollback при неуспешном health check. Не удаляйте update journal, backup или `/var/lib/marmic` до диагностики.
-
-## Домашний сервер не доступен из интернета
-
-Проверьте port forwarding, firewall, реальный WAN IP и отсутствие CGNAT.
-
-## Из интернета работает, а из LAN — нет
-
-Возможная причина — отсутствие NAT loopback/hairpin NAT на роутере. Проверьте адрес через мобильный интернет.
-
-## Что прислать при диагностике
+Начните отсюда:
 
 ```bash
 sudo marmic status
 sudo marmic doctor
-sudo marmic version
+sudo marmic logs            # или: logs server, postgres, livekit, caddy, update
+sudo marmic restart
 ```
 
-Не публикуйте Owner Token, private keys, account tokens, passwords, `.env` или пользовательские данные. Для security issue используйте [Security Policy](../SECURITY.md).
+`doctor` пишет по пунктам, что в порядке, а что нет.
+
+## Установка не начинается
+
+Исправьте строки с пометкой «НЕТ» и запустите команду ещё раз. До этого на сервере ничего не меняется.
+
+## Нет связи с hub.mic.marhub.ru
+
+Там сервер получает адрес. Проверьте интернет и повторите через несколько минут.
+
+## Адрес не открывается по HTTPS
+
+Подождите несколько минут: записи DNS и сертификат появляются не сразу. Проверьте, что порты 80 и 443 открыты и на машине, и в панели хостинга. Не удаляйте сервер ради новой попытки.
+
+## Сообщения ходят, голоса нет
+
+Проверьте UDP 3478 и 50000-50200 и TCP 7881: сетевой экран машины, панель хостинга, проброс на роутере.
+
+## Код владельца не принимается
+
+Он действует 24 часа и один раз. Пока владельца нет: `sudo marmic owner-token regenerate`.
+
+## Обновление не установилось
+
+```bash
+sudo marmic update status
+sudo marmic logs update
+sudo marmic doctor
+```
+
+Если новая версия не запустилась, работает прежняя, данные на месте.
+
+## Установка пишет, что остались данные другой версии
+
+Так бывает после удаления программы и новой установки. В сообщении есть команда для прежней версии: выполните её, затем обычную установку ещё раз.
+
+## Куда писать
+
+Приложите вывод `sudo marmic status`, `sudo marmic doctor` и `sudo marmic version`. Проверьте, что в нём нет паролей, кодов и ключей. Об уязвимостях пишите по [правилам безопасности](../SECURITY.md). Не делайте `docker system prune` ради ремонта: он заденет и чужие контейнеры.

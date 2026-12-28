@@ -1,6 +1,6 @@
 # Contributing
 
-Сейчас этот repository принимает улучшения документации и, после его публикации, открытых bootstrap-компонентов.
+Сейчас этот repository принимает улучшения документации и открытого `install.sh`.
 
 Перед изменением:
 
@@ -10,4 +10,4 @@
 - не добавляйте неофициальные installer-команды или непроверенные сетевые порты;
 - сохраняйте модель лицензирования MarMic Server.
 
-Публичность этого repository **не означает open-source лицензирование проприетарного MarMic Server runtime**. Contributions к документации или будущему bootstrap installer не предоставляют прав на закрытый runtime.
+Публичность этого repository **не означает open-source лицензирование проприетарного MarMic Server runtime**. Contributions к документации или `install.sh` не предоставляют прав на закрытый runtime.

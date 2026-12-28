@@ -1,66 +1,27 @@
-# Сетевые порты и reverse proxy MarMic Server
+# Порты и свой веб-сервер
 
-| Протокол | Порт | Назначение |
-| --- | ---: | --- |
-| TCP | 80 | Bundled Caddy: ACME HTTP challenge/redirect (только если свободен) |
-| TCP | 443 | Bundled Caddy: HTTPS, API и WebSocket (только если свободен) |
-| TCP | 7881 | LiveKit WebRTC TCP fallback |
-| UDP | 50000-50100 | LiveKit WebRTC media |
+| Протокол | Порт | Зачем |
+| --- | --- | --- |
+| TCP | 80 | выдача сертификата и переадресация на HTTPS |
+| TCP | 443 | HTTPS, API, WebSocket |
+| TCP | 7881 | звонки, когда UDP не проходит |
+| UDP | 50000-50100 | звонки |
+| UDP | 3478 | встроенный TURN |
+| UDP | 50101-50200 | соединения через TURN |
 
-Внутренние порты MarMic Server `4000/tcp`, LiveKit signalling `7880/tcp` и
-external-proxy listener (обычно `127.0.0.1:44080`) наружу открывать не нужно.
+Порты 4000 и 7880 внутренние, наружу их открывать не нужно.
 
-## Существующий Nginx/Caddy/Traefik
+Если 7881/tcp или 3478/udp занят другой программой, установка остановится и напишет об этом.
 
-Installer сначала проверяет host `80/443`. Если любой из них занят, он не
-останавливает процесс и не меняет его конфигурацию. Bundled Caddy получает
-loopback-порты, а snippets сохраняются в `/etc/marmic/proxy/`.
+## Если 80 и 443 уже заняты
 
-Для `<slug>.srv.mic.marhub.ru` направьте существующий HTTPS virtual host на
-`http://127.0.0.1:<MARMIC_PROXY_UPSTREAM_PORT>`:
-
-### Nginx
-
-Подключите `/etc/marmic/proxy/nginx.conf` внутрь нужного `server {}`. В snippet
-уже есть `proxy_http_version 1.1`, Upgrade/Connection и долгий timeout для WSS.
-
-### Caddy
-
-Добавьте содержимое `/etc/marmic/proxy/caddy.conf` в Caddyfile и выполните
-обычный `caddy reload`.
-
-### Traefik
-
-Загрузите `/etc/marmic/proxy/traefik.conf` как dynamic file provider. TLS
-остаётся у вашего entrypoint `websecure`, HTTP backend — loopback MarMic.
-
-После подключения проверьте:
+Чужой веб-сервер установка не трогает. MarMic встаёт на локальный порт (обычно `127.0.0.1:44080`), а готовые примеры правил кладутся в `/etc/marmic/proxy/`: `nginx.conf`, `caddy.conf`, `traefik.conf`. Добавьте одно такое правило в свой веб-сервер для адреса сервера и проверьте:
 
 ```bash
 sudo marmic doctor
-curl --fail https://<slug>.srv.mic.marhub.ru/health
+curl --fail https://<адрес сервера>/health
 ```
 
-## VPS
-
-Откройте внешние порты в firewall ОС и в cloud firewall/security group провайдера, если он есть.
-
-## Домашний сервер
-
-Настройте port forwarding тех же портов с роутера на постоянный LAN-IP MarMic Server.
-
-## TURN
-
-В опубликованном `v0.16.18` отдельные TURN ports отсутствуют. Не открывайте их,
-пока установленный artifact не сообщает поддержку TURN.
-
-Для следующего runtime подготовлены:
-
-| Протокол | Порт | Назначение |
-| --- | ---: | --- |
-| UDP | 3478 | встроенный authenticated TURN listener |
-| UDP | 50101-50200 | bounded TURN relay allocations |
-
-TURN/TLS `443/tcp` не добавляется в обычный single-node Compose: этот порт уже
-принадлежит Caddy. Вариант TURN/TLS требует L4 SNI edge или отдельного public IP
-и описан в [turn.md](turn.md).
+- Nginx: содержимое `nginx.conf` вставьте в `server {}` с HTTPS для этого адреса.
+- Caddy: добавьте `caddy.conf` в свой Caddyfile и перезагрузите конфигурацию.
+- Traefik: подключите `traefik.conf` как динамический файл (точка входа `websecure`).

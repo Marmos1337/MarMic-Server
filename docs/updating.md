@@ -1,47 +1,40 @@
-# Обновление MarMic Server
+# Обновления
 
-MarMic Server `0.16.18` включает официальный update agent. Он получает stable
-manifest, проверяет SHA-256 artifact, создаёт backup, подготавливает новый
-runtime, переключает Compose только после подготовки и возвращает предыдущий
-known-good runtime при неуспешном health check.
+## Сами
 
-Проверить и установить доступное обновление вручную:
+Раз в час сервер проверяет, есть ли новая версия. Обновление подписано: сервер проверяет подпись и SHA-256 архива, прежде чем что-то ставить.
+
+- Формат базы не менялся: ставится само.
+- Формат базы менялся: ждёт согласия владельца. Для серверов на SQLite это решает выпуск.
+
+Порядок всегда один: копия, установка, проверка. Если новая версия не прошла проверку, возвращается прежняя.
+
+## В MarMic
+
+Настройки сервера: там видно доступную версию и историю. Владелец нажимает «Обновить сервер».
+
+## Командой
 
 ```bash
-sudo marmic update check
-sudo marmic update
+sudo marmic update           # проверить и установить
+sudo marmic update --yes     # без вопроса
+sudo marmic update check     # только проверить
+sudo marmic update status    # состояние и история
+sudo marmic update auto off  # выключить проверку раз в час
+sudo marmic update auto on   # включить
+sudo marmic logs update      # журнал обновлений
 ```
 
-Автоматическая проверка выполняется `marmic-update.timer`, который installer
-включает только после успешной первой health-проверки. Статус timer, lock,
-journal и последнего результата:
+## Уже стоит 0.21.x или старее
+
+Автоматические обновления этих версий остановились: срок подписи истёк, а ключ заменён. Один раз выполните команду установки:
 
 ```bash
-sudo marmic update status
-systemctl status marmic-update.timer
-systemctl list-timers marmic-update.timer
+curl -fL https://mic.marhub.ru/install.sh -o marmic-install.sh && sudo sh marmic-install.sh
 ```
 
-`sudo marmic status` показывает состояние Compose-сервисов, а
-`sudo marmic doctor` проверяет runtime, DNS, HTTPS, LiveKit, persistent storage
-и целостность SQLite. Это дополняющие команды, но не замена `update status`.
+Данные остаются, перед обновлением делается копия. Дальше сервер снова обновляется сам.
 
-Updater принимает только stable manifest для `linux/amd64`, запрещает
-параллельную активацию, проверяет размер и SHA-256, создаёт known-good backup и
-активирует новый Compose runtime. Если health-check или `doctor` нового runtime
-не проходит, updater автоматически возвращает previous known-good version и
-проверяет её здоровье. Не удаляйте `/var/lib/marmic/update` и
-`/var/backups/marmic` во время диагностики.
+## «Срок описания новой версии истёк»
 
-Текущий manifest format подтверждает целостность artifact относительно
-manifest с помощью SHA-256, но ещё не содержит publisher signature. Скачивайте
-manifest и artifact только из официального MarMic Server release channel.
-
-Не заменяйте Docker images вручную и не удаляйте `/var/lib/marmic`: там находятся Registry identity, private key, DB, uploads и owner state.
-
-Для старых серверов первый переход на актуальный release выполняется
-повторным запуском официального bootstrap installer. Он сохраняет
-`/var/lib/marmic`, server identity и внешний proxy config; последующие
-compatible обновления обнаруживаются scheduler автоматически.
-
-Patch/security compatibility updates могут быть обязательными в соответствии с [MarMic Server Community License](../LICENSE.md). Крупные migration-sensitive обновления могут требовать подтверждения владельца.
+Описание версии подписано на ограниченный срок (45 дней). Сервер при этом работает как обычно, нужно дождаться, пока описание подпишут заново или выйдет новый выпуск.
